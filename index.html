@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cốc Cốc Music - Universal Player</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body { background: #020617; color: #f8fafc; font-family: sans-serif; min-height: 100vh; display: flex; align-items: center; justify-content: center; margin: 0; padding: 10px; }
+        .stars-container { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
+        .star { position: absolute; background: white; border-radius: 50%; opacity: 0; animation: twinkle var(--duration) infinite; }
+        @keyframes twinkle { 0%, 100% { opacity: 0; } 50% { opacity: 0.7; } }
+
+        /* Flow Card - Tự thích ứng màn hình */
+        .flow-card {
+            position: relative; background: #0f172a; border-radius: 24px; padding: 3px; z-index: 10; overflow: hidden;
+            width: 100%; max-width: 1100px; min-height: 500px;
+        }
+        .flow-card::before {
+            content: ""; position: absolute; z-index: -1; left: -50%; top: -50%; width: 200%; height: 200%;
+            background-image: conic-gradient(transparent, #22c55e, #3b82f6, #a855f7, transparent 70%);
+            animation: rotate 12s linear infinite;
+        }
+        
+        .inner-content { 
+            background: #0f172a; border-radius: 22px; padding: 1.5rem; 
+            display: grid; grid-template-columns: 1fr; gap: 1.5rem; height: 100%;
+        }
+
+        /* Responsive: Laptop thì chia 2 cột, Mobile thì 1 cột dọc */
+        @media (min-width: 768px) {
+            .inner-content { grid-template-columns: 300px 1fr; }
+            .flow-card { height: 620px; }
+        }
+
+        #disc-container {
+            width: 180px; height: 180px; border-radius: 50%; border: 6px solid rgba(255,255,255,0.05);
+            display: flex; align-items: center; justify-content: center; position: relative; margin: 0 auto;
+        }
+        @media (min-width: 768px) { #disc-container { width: 240px; height: 240px; } }
+
+        #disc-container::after { content: ""; position: absolute; width: 30px; height: 30px; background: #0f172a; border-radius: 50%; border: 2px solid rgba(255,255,255,0.1); }
+        .rotating { animation: spin 15s linear infinite; }
+        .paused { animation-play-state: paused; }
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+        #visualizer { width: 100%; height: 80px; border-radius: 12px; background: rgba(0,0,0,0.2); }
+        .custom-scroll::-webkit-scrollbar { width: 4px; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="stars-container" id="stars"></div>
+
+<div class="flow-card">
+    <div class="inner-content">
+        <div class="flex flex-col border-b md:border-b-0 md:border-r border-slate-800/50 pb-4 md:pb-0 md:pr-6 overflow-hidden">
+            <div id="disc-container" class="rotating paused mb-6"></div>
+            <div class="flex-1 flex flex-col overflow-hidden">
+                <div class="flex justify-between items-center mb-3">
+                    <span class="text-[10px] font-bold text-slate-500 uppercase">Danh mục</span>
+                    <button onclick="addPlaylist()" class="text-blue-500"><i class="fas fa-plus-circle text-lg"></i></button>
+                </div>
+                <div id="playlist-tabs" class="flex flex-row md:flex-col gap-2 overflow-x-auto md:overflow-y-auto custom-scroll pb-2"></div>
+            </div>
+        </div>
+
+        <div class="flex flex-col h-full overflow-hidden">
+            <div class="mb-4">
+                <h2 id="current-title" class="text-xl md:text-2xl font-black truncate text-white mb-2 text-center md:text-left">Chọn nhạc...</h2>
+                <canvas id="visualizer"></canvas>
+            </div>
+
+            <div class="bg-slate-900/60 p-4 rounded-3xl mb-4">
+                <input type="range" id="progress" value="0" class="w-full h-1.5 mb-4 accent-green-500 bg-slate-800 rounded-lg appearance-none">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-4">
+                        <button onclick="prevTrack()" class="text-lg text-slate-400"><i class="fas fa-step-backward"></i></button>
+                        <button onclick="togglePlay()" id="play-btn" class="w-12 h-12 bg-white text-black rounded-full flex items-center justify-center text-lg shadow-lg">
+                            <i class="fas fa-play ml-1"></i>
+                        </button>
+                        <button onclick="nextTrack()" class="text-lg text-slate-400"><i class="fas fa-step-forward"></i></button>
+                    </div>
+                    <div class="flex items-center gap-2 bg-slate-800 p-2 rounded-xl">
+                        <i class="fas fa-volume-up text-slate-500 text-xs"></i>
+                        <input type="range" id="volume" min="0" max="1" step="0.01" value="0.8" class="w-16 md:w-24 h-1 accent-green-500">
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex-1 flex flex-col overflow-hidden">
+                <div class="flex justify-between items-center mb-2">
+                    <span id="song-count" class="text-[10px] text-slate-500 uppercase">0 Bài</span>
+                    <label class="bg-blue-600 px-3 py-1 rounded-full text-[10px] font-bold cursor-pointer">
+                        + FILE MP3 <input type="file" id="file-input" multiple accept="audio/*" class="hidden">
+                    </label>
+                </div>
+                <div id="song-list" class="flex-1 overflow-y-auto custom-scroll space-y-1"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<audio id="audio-player" crossorigin="anonymous"></audio>
+
+<script>
+    let data = JSON.parse(localStorage.getItem('cc_music_v4')) || { "Mặc định": [] };
+    let currentPlaylist = Object.keys(data)[0];
+    let currentIndex = 0;
+    let audioCtx, analyser, source, canvas, ctx;
+    let isInitialized = false;
+
+    const audio = document.getElementById('audio-player');
+    const playBtn = document.getElementById('play-btn');
+    const disc = document.getElementById('disc-container');
+
+    // Tạo sao lấp lánh (ít hơn cho Mobile đỡ lag)
+    const stars = document.getElementById('stars');
+    for(let i=0; i<40; i++) {
+        let s = document.createElement('div');
+        s.className = 'star';
+        s.style.cssText = `left:${Math.random()*100}%; top:${Math.random()*100}%; width:2px; height:2px; --duration:${2+Math.random()*3}s`;
+        stars.appendChild(s);
+    }
+
+    function initAudio() {
+        if (isInitialized) return;
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        analyser = audioCtx.createAnalyser();
+        source = audioCtx.createMediaElementSource(audio);
+        source.connect(analyser);
+        analyser.connect(audioCtx.destination);
+        analyser.fftSize = 128; // Giảm xuống cho Mobile mượt hơn
+        canvas = document.getElementById('visualizer');
+        canvas.width = canvas.offsetWidth;
+        canvas.height = canvas.offsetHeight;
+        ctx = canvas.getContext('2d');
+        isInitialized = true;
+        draw();
+    }
+
+    function draw() {
+        requestAnimationFrame(draw);
+        if(!isInitialized) return;
+        const bufferLength = analyser.frequencyBinCount;
+        const dataArray = new Uint8Array(bufferLength);
+        analyser.getByteFrequencyData(dataArray);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const barWidth = (canvas.width / bufferLength) * 2;
+        let x = 0;
+        for (let i = 0; i < bufferLength; i++) {
+            const barHeight = (dataArray[i] / 255) * canvas.height;
+            ctx.fillStyle = `rgb(34, 197, 94)`;
+            ctx.fillRect(x, canvas.height - barHeight, barWidth - 1, barHeight);
+            x += barWidth;
+        }
+    }
+
+    async function playTrack(i) {
+        if (!data[currentPlaylist][i]) return;
+        initAudio();
+        if (audioCtx.state === 'suspended') await audioCtx.resume();
+        currentIndex = i;
+        audio.src = data[currentPlaylist][i].url;
+        document.getElementById('current-title').innerText = data[currentPlaylist][i].title;
+        disc.style.background = `conic-gradient(#22c55e, #0f172a, #3b82f6)`;
+        audio.play().catch(e => console.log("Cần chạm tay vào màn hình để phát nhạc!"));
+        renderAll();
+    }
+
+    function togglePlay() {
+        if (data[currentPlaylist].length === 0) return;
+        if (!audio.src) playTrack(0);
+        else audio.paused ? audio.play() : audio.pause();
+    }
+
+    function renderAll() {
+        document.getElementById('playlist-tabs').innerHTML = Object.keys(data).map(name => `
+            <div onclick="switchPlaylist('${name}')" class="p-2 px-4 rounded-lg cursor-pointer whitespace-nowrap text-xs font-bold transition ${name === currentPlaylist ? 'bg-blue-600 text-white' : 'bg-white/5 text-slate-400'}">
+                ${name}
+            </div>
+        `).join('');
+
+        const songs = data[currentPlaylist];
+        document.getElementById('song-count').innerText = `${songs.length} Bài`;
+        document.getElementById('song-list').innerHTML = songs.map((s, i) => `
+            <div onclick="playTrack(${i})" class="flex justify-between p-3 rounded-xl cursor-pointer ${i === currentIndex && audio.src ? 'bg-green-500/10 text-green-400' : 'hover:bg-white/5 text-slate-300'} text-sm transition">
+                <span class="truncate pr-4">${s.title}</span>
+                <i class="fas ${i === currentIndex && !audio.paused ? 'fa-waveform fa-beat' : 'fa-play-circle opacity-20'}"></i>
+            </div>
+        `).join('');
+        localStorage.setItem('cc_music_v4', JSON.stringify(data));
+    }
+
+    document.getElementById('file-input').onchange = (e) => {
+        Array.from(e.target.files).forEach(f => data[currentPlaylist].push({title: f.name.replace(/\.[^/.]+$/, ""), url: URL.createObjectURL(f)}));
+        renderAll();
+    };
+
+    function addPlaylist() {
+        const n = prompt("Tên playlist:");
+        if (n && !data[n]) { data[n] = []; switchPlaylist(n); }
+    }
+
+    function switchPlaylist(n) { currentPlaylist = n; currentIndex = 0; renderAll(); }
+
+    audio.onplay = () => { playBtn.innerHTML = '<i class="fas fa-pause"></i>'; disc.classList.remove('paused'); };
+    audio.onpause = () => { playBtn.innerHTML = '<i class="fas fa-play ml-1"></i>'; disc.classList.add('paused'); };
+    audio.ontimeupdate = () => { if (audio.duration) document.getElementById('progress').value = (audio.currentTime / audio.duration) * 100; };
+    document.getElementById('progress').oninput = (e) => { audio.currentTime = (e.target.value / 100) * audio.duration; };
+    document.getElementById('volume').oninput = (e) => { audio.volume = e.target.value; };
+    audio.onended = () => nextTrack();
+
+    function nextTrack() { if(data[currentPlaylist].length > 0) playTrack((currentIndex + 1) % data[currentPlaylist].length); }
+    function prevTrack() { if(data[currentPlaylist].length > 0) playTrack((currentIndex - 1 + data[currentPlaylist].length) % data[currentPlaylist].length); }
+
+    renderAll();
+</script>
+</body>
+</html>
